@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Das Fast Food</title>
+
+<style>
+body { font-family: Arial; background:#0f3d2e; color:white; margin:0; }
+header { text-align:center; padding:15px; font-size:26px; color:#ffcc00; cursor:pointer; }
+.container { padding:10px; }
+
+.item { display:flex; justify-content:space-between; background:#145c43; margin:6px 0; padding:10px; }
+
+.cart { background:#222; padding:10px; margin-top:10px; }
+
+button { margin:2px; padding:5px 8px; }
+
+.admin { display:none; background:#111; padding:10px; margin-top:10px; }
+
+.btn { display:block; padding:10px; margin-top:8px; text-align:center; color:white; }
+.whatsapp { background:#25D366; }
+.pay { background:#00c853; }
+.pdf { background:#2196f3; }
+</style>
+</head>
+
+<body>
+
+<header onclick="unlockAdmin()">🍔 Das Fast Food</header>
+
+<button onclick="toggleLang()" style="width:100%">🌐 EN / বাংলা</button>
+
+<div class="container">
+
+<select id="orderType">
+<option value="shop">🪑 Shop Order</option>
+<option value="home">🏠 Home Delivery</option>
+</select>
+
+<div id="menu"></div>
+
+<div class="cart">
+
+<input id="tableNo" placeholder="Table No">
+<input id="location" placeholder="Delivery Location">
+<button onclick="getLocation()">📍 GPS</button>
+
+<input type="file" id="paymentSS">
+
+<h3>Cart</h3>
+<ul id="cartList"></ul>
+<h3>Total: ₹<span id="total">0</span></h3>
+
+<a class="btn whatsapp" onclick="sendOrder()">Order</a>
+<a id="payBtn" class="btn pay" target="_blank">Pay</a>
+<button class="btn pdf" onclick="billPDF()">Download Bill</button>
+
+</div>
+
+<div class="admin">
+<h3>Admin Panel</h3>
+
+<input id="newItem" placeholder="Item name">
+<input id="newPrice" type="number" placeholder="Price">
+<button onclick="addMenuItem()">Add</button>
+
+<input id="removeItem" placeholder="Remove item">
+<button onclick="removeMenuItem()">Remove</button>
+
+<input id="updateItem" placeholder="Update item">
+<input id="updatePrice" type="number" placeholder="New price">
+<button onclick="updatePriceItem()">Update</button>
+
+</div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+
+// SETTINGS
+let shopLat=26.4910, shopLon=89.5270;
+let userLat=0, userLon=0;
+let adminPass="1234";
+let currentLang="en";
+
+// MENU
+let menu=[
+{name_en:"Samosa",name_bn:"সিঙ্গারা",price:5},
+{name_en:"Pokora",name_bn:"পকোড়া",price:10},
+{name_en:"Goppo",name_bn:"গপ্পো",price:10},
+{name_en:"Papad",name_bn:"পাপড়",price:5},
+{name_en:"Chawmin Full",name_bn:"চাউমিন ফুল",price:20},
+{name_en:"Chawmin Half",name_bn:"চাউমিন হাফ",price:10},
+{name_en:"Chawmin + Egg",name_bn:"ডিম সহ চাউমিন",price:30},
+{name_en:"Pasta Full",name_bn:"পাস্তা ফুল",price:20},
+{name_en:"Pasta Half",name_bn:"পাস্তা হাফ",price:10},
+{name_en:"Pasta + Egg",name_bn:"ডিম সহ পাস্তা",price:30},
+{name_en:"Egg Roll",name_bn:"এগ রোল",price:20},
+{name_en:"Ghugni",name_bn:"ঘুগনি",price:10},
+{name_en:"Chungi",name_bn:"চুঙ্গি",price:10},
+{name_en:"Egg Omlet",name_bn:"ডিম অমলেট",price:15},
+{name_en:"Egg Poze",name_bn:"ডিম পোচ",price:10},
+{name_en:"Boiled Egg",name_bn:"সিদ্ধ ডিম",price:10},
+{name_en:"Fried Egg",name_bn:"ভাজা ডিম",price:10}
+];
+
+// CART
+let cart={};
+
+// TIME
+function isDeliveryTime(){
+let n=new Date();
+return !(n.getHours()>17 || (n.getHours()==17 && n.getMinutes()>=30));
+}
+
+// MENU UI
+function renderMenu(){
+let m=document.getElementById("menu");
+m.innerHTML="";
+menu.forEach(i=>{
+let name=currentLang==="en"?i.name_en:i.name_bn;
+let d=document.createElement("div");
+d.className="item";
+d.innerHTML=`${name} ₹${i.price}
+<button onclick="addItem('${i.name_en}',${i.price})">Add</button>`;
+m.appendChild(d);
+});
+}
+
+// CART FUNCTIONS
+function addItem(name,price){
+if(cart[name]) cart[name].qty++;
+else cart[name]={price:price,qty:1};
+updateCart();
+}
+
+function increaseItem(name){ cart[name].qty++; updateCart(); }
+function decreaseItem(name){ cart[name].qty--; if(cart[name].qty<=0) delete cart[name]; updateCart(); }
+function removeItem(name){ delete cart[name]; updateCart(); }
+
+// UPDATE CART
+function updateCart(){
+let list=document.getElementById("cartList");
+list.innerHTML="";
+let total=0;
+
+for(let name in cart){
+let item=cart[name];
+let itemTotal=item.price*item.qty;
+total+=itemTotal;
+
+let found=menu.find(i=>i.name_en===name);
+let display=currentLang==="bn"?found.name_bn:name;
+
+let li=document.createElement("li");
+li.innerHTML=`
+${display} x ${item.qty} = ₹${itemTotal}
+<button onclick="increaseItem('${name}')">➕</button>
+<button onclick="decreaseItem('${name}')">➖</button>
+<button onclick="removeItem('${name}')">❌</button>
+`;
+list.appendChild(li);
+}
+
+let type=document.getElementById("orderType").value;
+let delivery=(type==="home" && isDeliveryTime())?20:0;
+
+let grand=total+delivery;
+
+document.getElementById("total").innerText=grand;
+
+// ✅ UPI FIXED
+document.getElementById("payBtn").href=
+"upi://pay?pa=7364934516@ptyes&am="+grand+"&cu=INR";
+}
+
+// GPS
+function getLocation(){
+navigator.geolocation.getCurrentPosition(p=>{
+userLat=p.coords.latitude;
+userLon=p.coords.longitude;
+document.getElementById("location").value=
+"https://maps.google.com/?q="+userLat+","+userLon;
+});
+}
+
+// DISTANCE
+function dist(a,b,c,d){
+let R=6371;
+let dLat=(c-a)*Math.PI/180;
+let dLon=(d-b)*Math.PI/180;
+let x=Math.sin(dLat/2)**2+
+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*
+Math.sin(dLon/2)**2;
+return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+
+// AREA
+function validArea(l){
+l=l.toLowerCase();
+return l.includes("shibkata")||l.includes("durga")||l.includes("mongal");
+}
+
+// ORDER
+function sendOrder(){
+
+let type=document.getElementById("orderType").value;
+let loc=document.getElementById("location").value;
+let file=document.getElementById("paymentSS").files[0];
+let table=document.getElementById("tableNo").value||"N/A";
+
+// AFTER 5:30
+if(!isDeliveryTime()){
+if(table==="N/A"){ alert("Table No required"); return; }
+
+let msg="🪑 Table Order%0A";
+msg+="Table: "+table+"%0A";
+
+for(let n in cart){ msg+=n+" x "+cart[n].qty+"%0A"; }
+
+msg+="Total: ₹"+document.getElementById("total").innerText;
+
+window.open("https://wa.me/917364934516?text="+msg);
+return;
+}
+
+// HOME DELIVERY
+if(type==="home"){
+
+if(loc===""){ alert("Enter location"); return; }
+if(!file){ alert("Upload screenshot"); return; }
+if(userLat===0){ alert("Use GPS"); return; }
+
+if(!validArea(loc)){ alert("Area not allowed"); return; }
+
+let d=dist(shopLat,shopLon,userLat,userLon);
+if(d>5){ alert("Only within 5KM"); return; }
+
+let msg="🏠 Home Delivery%0A";
+msg+="Location: "+loc+"%0A";
+
+for(let n in cart){ msg+=n+" x "+cart[n].qty+"%0A"; }
+
+msg+="Total: ₹"+document.getElementById("total").innerText;
+msg+="%0AAttach screenshot";
+
+window.open("https://wa.me/917364934516?text="+msg);
+}
+
+// SHOP ORDER
+if(type==="shop"){
+
+if(table==="N/A"){ alert("Enter table no"); return; }
+
+let msg="🪑 Shop Order%0A";
+msg+="Table: "+table+"%0A";
+
+for(let n in cart){ msg+=n+" x "+cart[n].qty+"%0A"; }
+
+msg+="Total: ₹"+document.getElementById("total").innerText;
+
+window.open("https://wa.me/917364934516?text="+msg);
+}
+}
+
+// PDF
+function billPDF(){
+const {jsPDF}=window.jspdf;
+let doc=new jsPDF();
+let y=10;
+
+doc.text("Das Fast Food",20,y);
+y+=10;
+
+for(let n in cart){
+doc.text(n+" x "+cart[n].qty,20,y);
+y+=8;
+}
+
+doc.text("Total ₹"+document.getElementById("total").innerText,20,y+10);
+doc.save("bill.pdf");
+}
+
+// LANGUAGE
+function toggleLang(){
+currentLang=currentLang==="en"?"bn":"en";
+renderMenu();
+updateCart();
+}
+
+// ADMIN
+function unlockAdmin(){
+let pass=prompt("Password?");
+if(pass===adminPass){
+document.querySelector(".admin").style.display="block";
+}
+}
+
+function addMenuItem(){
+let n=document.getElementById("newItem").value;
+let p=parseInt(document.getElementById("newPrice").value);
+menu.push({name_en:n,name_bn:n,price:p});
+renderMenu();
+}
+
+function removeMenuItem(){
+let n=document.getElementById("removeItem").value.toLowerCase();
+menu=menu.filter(i=>i.name_en.toLowerCase()!=n);
+renderMenu();
+}
+
+function updatePriceItem(){
+let n=document.getElementById("updateItem").value.toLowerCase();
+let p=parseInt(document.getElementById("updatePrice").value);
+menu.forEach(i=>{ if(i.name_en.toLowerCase()==n) i.price=p; });
+renderMenu();
+}
+
+renderMenu();
+
+</script>
+
+</body>
+</html>
